@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Küp ve Kamera - World Koordinat Sistemi</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            z-index: 100;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        #info h3 {
+            margin-top: 0;
+            margin-bottom: 10px;
+            color: #ffd700;
+        }
+        #info p {
+            margin: 5px 0;
+        }
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 10px;
+            font-size: 12px;
+        }
+        .camera-info {
+            color: #ffff00;
+            margin-top: 10px;
+            border-top: 1px solid #666;
+            padding-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h3>World Koordinat Sisteminde Küp ve Kamera</h3>
+        <p><strong>Küp Vertexleri:</strong></p>
+        <p style="color: #00ff00;">Ön Yüz (z=1):</p>
+        <p>0: (-1, 1, 1) - Sol Üst</p>
+        <p>1: (1, 1, 1) - Sağ Üst</p>
+        <p>2: (1, -1, 1) - Sağ Alt</p>
+        <p>3: (-1, -1, 1) - Sol Alt</p>
+        <p style="color: #ff9999; margin-top: 10px;">Arka Yüz (z=-1):</p>
+        <p>4: (-1, 1, -1) - Sol Üst</p>
+        <p>5: (1, 1, -1) - Sağ Üst</p>
+        <p>6: (1, -1, -1) - Sağ Alt</p>
+        <p>7: (-1, -1, -1) - Sol Alt</p>
+        <div class="camera-info">
+            <p><strong>📷 Kamera Parametreleri:</strong></p>
+            <p>Pozisyon: (0, 0, 0)</p>
+            <p>Focal Length: f = 600</p>
+            <p>Image Size: 960×540 px</p>
+            <p>Principal Point: (480, 270)</p>
+            <p>Bakış Yönü: +Z</p>
+        </div>
+    </div>
+    <div id="controls">
+        <p>🖱️ Sol Tık + Sürükle: Döndür | Sağ Tık + Sürükle: Kaydır | Scroll: Yakınlaş/Uzaklaş</p>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x2a2a3e);
+        
+        // Camera setup (viewing camera)
+        const camera = new THREE.PerspectiveCamera(
+            75, 
+            window.innerWidth / window.innerHeight, 
+            0.1, 
+            1000
+        );
+        camera.position.set(8, 8, -5);
+        camera.lookAt(0, 0, 2);
+        
+        // Renderer setup
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+        
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(10, 10, 10);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+        
+        // Cube vertices - koddan alınan tanım
+        const vertices = [
+            // Ön yüz (z=1) - yeşil
+            [-1, 1, 1],   // 0
+            [1, 1, 1],    // 1
+            [1, -1, 1],   // 2
+            [-1, -1, 1],  // 3
+            // Arka yüz (z=-1) - kırmızı
+            [-1, 1, -1],  // 4
+            [1, 1, -1],   // 5
+            [1, -1, -1],  // 6
+            [-1, -1, -1]  // 7
+        ];
+        
+        // Create wireframe cube
+        const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+        const wireframeMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0xffffff, 
+            wireframe: true,
+            transparent: true,
+            opacity: 0.3
+        });
+        const wireframeCube = new THREE.Mesh(cubeGeometry, wireframeMaterial);
+        scene.add(wireframeCube);
+        
+        // Create semi-transparent cube faces
+        const faceMaterial = new THREE.MeshPhongMaterial({ 
+            color: 0x4a90e2, 
+            transparent: true, 
+            opacity: 0.2,
+            side: THREE.DoubleSide
+        });
+        const solidCube = new THREE.Mesh(cubeGeometry, faceMaterial);
+        scene.add(solidCube);
+        
+        // Add vertex spheres and labels
+        vertices.forEach((vertex, index) => {
+            // Create sphere for vertex
+            const sphereGeometry = new THREE.SphereGeometry(0.1, 16, 16);
+            const sphereMaterial = new THREE.MeshPhongMaterial({ 
+                color: index < 4 ? 0x00ff00 : 0xff6666  // Ön yüz yeşil, arka yüz kırmızı
+            });
+            const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);
+            sphere.position.set(vertex[0], vertex[1], vertex[2]);
+            scene.add(sphere);
+            
+            // Create text sprite for vertex ID
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 64;
+            canvas.height = 64;
+            
+            context.fillStyle = 'white';
+            context.font = 'bold 48px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(index.toString(), 32, 32);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ 
+                map: texture,
+                sizeAttenuation: false
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.position.set(vertex[0], vertex[1], vertex[2]);
+            sprite.scale.set(0.05, 0.05, 1);
+            scene.add(sprite);
+        });
+        
+        // Draw edges with different colors
+        // Front face edges (green)
+        const frontEdges = [[0,1], [1,2], [2,3], [3,0]];
+        frontEdges.forEach(edge => {
+            const points = [];
+            points.push(new THREE.Vector3(...vertices[edge[0]]));
+            points.push(new THREE.Vector3(...vertices[edge[1]]));
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x00ff00, linewidth: 3 }));
+            scene.add(line);
+        });
+        
+        // Back face edges (red)
+        const backEdges = [[4,5], [5,6], [6,7], [7,4]];
+        backEdges.forEach(edge => {
+            const points = [];
+            points.push(new THREE.Vector3(...vertices[edge[0]]));
+            points.push(new THREE.Vector3(...vertices[edge[1]]));
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xff6666, linewidth: 2 }));
+            scene.add(line);
+        });
+        
+        // Connecting edges (white)
+        const connectEdges = [[0,4], [1,5], [2,6], [3,7]];
+        connectEdges.forEach(edge => {
+            const points = [];
+            points.push(new THREE.Vector3(...vertices[edge[0]]));
+            points.push(new THREE.Vector3(...vertices[edge[1]]));
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0xcccccc, linewidth: 1 }));
+            scene.add(line);
+        });
+        
+        // ========== CAMERA VISUALIZATION ==========
+        // Camera parameters from the code
+        const fx = 600;
+        const fy = 600;
+        const imageWidth = 960;
+        const imageHeight = 540;
+        const cx = imageWidth / 2;
+        const cy = imageHeight / 2;
+        
+        // Camera position at origin
+        const cameraPos = new THREE.Vector3(0, 0, 0);
+        
+        // Create camera body (small pyramid)
+        const cameraBodyGeometry = new THREE.ConeGeometry(0.3, 0.5, 4);
+        const cameraBodyMaterial = new THREE.MeshPhongMaterial({ color: 0xffff00 });
+        const cameraBody = new THREE.Mesh(cameraBodyGeometry, cameraBodyMaterial);
+        cameraBody.position.copy(cameraPos);
+        cameraBody.rotation.x = -Math.PI / 2; // Point towards +Z
+        cameraBody.position.z -= 0.25; // Adjust so tip is at origin
+        scene.add(cameraBody);
+        
+        // Add camera label
+        const cameraCanvas = document.createElement('canvas');
+        const cameraContext = cameraCanvas.getContext('2d');
+        cameraCanvas.width = 128;
+        cameraCanvas.height = 64;
+        
+        cameraContext.fillStyle = 'yellow';
+        cameraContext.font = 'bold 32px Arial';
+        cameraContext.textAlign = 'center';
+        cameraContext.textBaseline = 'middle';
+        cameraContext.fillText('CAM', 64, 32);
+        
+        const cameraTexture = new THREE.CanvasTexture(cameraCanvas);
+        const cameraSpriteMaterial = new THREE.SpriteMaterial({ 
+            map: cameraTexture,
+            sizeAttenuation: false
+        });
+        const cameraSprite = new THREE.Sprite(cameraSpriteMaterial);
+        cameraSprite.position.set(0, 0.5, 0);
+        cameraSprite.scale.set(0.05, 0.025, 1);
+        scene.add(cameraSprite);
+        
+        // Create camera frustum (view pyramid)
+        // Calculate frustum at depth z=5 (where we unproject the square)
+        const depth = 5.0;
+        
+        // Image plane corners at depth=5
+        const topLeftPx = [230, 145];  // From main.py calculation
+        const topRightPx = [730, 145];
+        const bottomRightPx = [730, 395];
+        const bottomLeftPx = [230, 395];
+        
+        // Unproject these points to get 3D frustum corners
+        function unproject(uv, z) {
+            return new THREE.Vector3(
+                (uv[0] - cx) * z / fx,
+                (uv[1] - cy) * z / fy,
+                z
+            );
+        }
+        
+        const frustumNear = 1.0;
+        const frustumFar = 8.0;
+        
+        // Calculate frustum corners at near and far planes
+        const frustumCornersNear = [
+            unproject(topLeftPx, frustumNear),
+            unproject(topRightPx, frustumNear),
+            unproject(bottomRightPx, frustumNear),
+            unproject(bottomLeftPx, frustumNear)
+        ];
+        
+        const frustumCornersFar = [
+            unproject(topLeftPx, frustumFar),
+            unproject(topRightPx, frustumFar),
+            unproject(bottomRightPx, frustumFar),
+            unproject(bottomLeftPx, frustumFar)
+        ];
+        
+        // Draw frustum edges
+        const frustumMaterial = new THREE.LineBasicMaterial({ 
+            color: 0xffff00, 
+            opacity: 0.6,
+            transparent: true
+        });
+        
+        // Near plane
+        for (let i = 0; i < 4; i++) {
+            const next = (i + 1) % 4;
+            const points = [frustumCornersNear[i], frustumCornersNear[next]];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, frustumMaterial);
+            scene.add(line);
+        }
+        
+        // Far plane
+        for (let i = 0; i < 4; i++) {
+            const next = (i + 1) % 4;
+            const points = [frustumCornersFar[i], frustumCornersFar[next]];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, frustumMaterial);
+            scene.add(line);
+        }
+        
+        // Connecting lines from camera to frustum corners
+        for (let i = 0; i < 4; i++) {
+            const points = [cameraPos, frustumCornersFar[i]];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, frustumMaterial);
+            scene.add(line);
+        }
+        
+        // Add image plane at depth=5
+        const imagePlaneDepth = 5.0;
+        const imagePlaneCorners = [
+            unproject(topLeftPx, imagePlaneDepth),
+            unproject(topRightPx, imagePlaneDepth),
+            unproject(bottomRightPx, imagePlaneDepth),
+            unproject(bottomLeftPx, imagePlaneDepth)
+        ];
+        
+        // Create image plane mesh
+        const imagePlaneGeometry = new THREE.PlaneGeometry(
+            imagePlaneCorners[1].x - imagePlaneCorners[0].x,
+            imagePlaneCorners[3].y - imagePlaneCorners[0].y
+        );
+        const imagePlaneMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0x00ffff, 
+            transparent: true, 
+            opacity: 0.2,
+            side: THREE.DoubleSide
+        });
+        const imagePlane = new THREE.Mesh(imagePlaneGeometry, imagePlaneMaterial);
+        imagePlane.position.set(
+            (imagePlaneCorners[0].x + imagePlaneCorners[1].x) / 2,
+            (imagePlaneCorners[0].y + imagePlaneCorners[3].y) / 2,
+            imagePlaneDepth
+        );
+        scene.add(imagePlane);
+        
+        // Draw image plane border
+        const imagePlaneBorderMaterial = new THREE.LineBasicMaterial({ 
+            color: 0x00ffff, 
+            linewidth: 2 
+        });
+        for (let i = 0; i < 4; i++) {
+            const next = (i + 1) % 4;
+            const points = [imagePlaneCorners[i], imagePlaneCorners[next]];
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const line = new THREE.Line(geometry, imagePlaneBorderMaterial);
+            scene.add(line);
+        }
+        
+        // Add "Image Plane" label
+        const planeCanvas = document.createElement('canvas');
+        const planeContext = planeCanvas.getContext('2d');
+        planeCanvas.width = 256;
+        planeCanvas.height = 64;
+        
+        planeContext.fillStyle = 'cyan';
+        planeContext.font = 'bold 24px Arial';
+        planeContext.textAlign = 'center';
+        planeContext.textBaseline = 'middle';
+        planeContext.fillText('Image Plane (z=5)', 128, 32);
+        
+        const planeTexture = new THREE.CanvasTexture(planeCanvas);
+        const planeSpriteMaterial = new THREE.SpriteMaterial({ 
+            map: planeTexture,
+            sizeAttenuation: false
+        });
+        const planeSprite = new THREE.Sprite(planeSpriteMaterial);
+        planeSprite.position.set(0, -1.5, imagePlaneDepth);
+        planeSprite.scale.set(0.1, 0.025, 1);
+        scene.add(planeSprite);
+        
+        // Add coordinate axes
+        const axesHelper = new THREE.AxesHelper(3);
+        scene.add(axesHelper);
+        
+        // Add axis labels
+        const axisLabels = [
+            { text: 'X', color: 'red', position: [3.5, 0, 0] },
+            { text: 'Y', color: 'green', position: [0, 3.5, 0] },
+            { text: 'Z', color: 'blue', position: [0, 0, 3.5] }
+        ];
+        
+        axisLabels.forEach(label => {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.width = 64;
+            canvas.height = 64;
+            
+            context.fillStyle = label.color;
+            context.font = 'bold 48px Arial';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.fillText(label.text, 32, 32);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            const spriteMaterial = new THREE.SpriteMaterial({ 
+                map: texture,
+                sizeAttenuation: false
+            });
+            const sprite = new THREE.Sprite(spriteMaterial);
+            sprite.position.set(...label.position);
+            sprite.scale.set(0.05, 0.05, 1);
+            scene.add(sprite);
+        });
+        
+        // Add grid
+        const gridHelper = new THREE.GridHelper(10, 10, 0x444444, 0x222222);
+        gridHelper.rotation.x = Math.PI / 2;
+        gridHelper.position.z = -1;
+        scene.add(gridHelper);
+        
+        // Mouse controls
+        let mouseX = 0, mouseY = 0;
+        let targetRotationX = 0, targetRotationY = 0;
+        let mouseDown = false;
+        let mouseButton = 0;
+        let previousMouseX = 0, previousMouseY = 0;
+        
+        document.addEventListener('mousedown', (e) => {
+            mouseDown = true;
+            mouseButton = e.button;
+            previousMouseX = e.clientX;
+            previousMouseY = e.clientY;
+        });
+        
+        document.addEventListener('mouseup', () => {
+            mouseDown = false;
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (mouseDown) {
+                const deltaX = e.clientX - previousMouseX;
+                const deltaY = e.clientY - previousMouseY;
+                
+                if (mouseButton === 0) { // Left click - rotate
+                    targetRotationY += deltaX * 0.01;
+                    targetRotationX += deltaY * 0.01;
+                } else if (mouseButton === 2) { // Right click - pan
+                    camera.position.x -= deltaX * 0.01;
+                    camera.position.y += deltaY * 0.01;
+                }
+                
+                previousMouseX = e.clientX;
+                previousMouseY = e.clientY;
+            }
+        });
+        
+        // Prevent context menu on right click
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+        
+        // Mouse wheel for zoom
+        document.addEventListener('wheel', (e) => {
+            const zoomSpeed = 0.1;
+            if (e.deltaY > 0) {
+                camera.position.x *= 1 + zoomSpeed;
+                camera.position.y *= 1 + zoomSpeed;
+                camera.position.z *= 1 + zoomSpeed;
+            } else {
+                camera.position.x *= 1 - zoomSpeed;
+                camera.position.y *= 1 - zoomSpeed;
+                camera.position.z *= 1 - zoomSpeed;
+            }
+        });
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Smooth rotation
+            scene.rotation.x += (targetRotationX - scene.rotation.x) * 0.05;
+            scene.rotation.y += (targetRotationY - scene.rotation.y) * 0.05;
+            
+            camera.lookAt(0, 0, 2);
+            renderer.render(scene, camera);
+        }
+        
+        animate();
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
